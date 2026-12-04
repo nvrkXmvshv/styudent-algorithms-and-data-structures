@@ -94,22 +94,22 @@ public:
 
     Vector& operator=(const Vector& other) {
         if (this != &other) { 
-            Vector temp(other); 
-            swap(temp);         
-        } 
+            Vector temp(other); //копия источника
+            swap(temp);     //меняются внутренности    
+        }                   //temp умирает со старыми данными
         cout << "Оператор копирующего присваивания вызван." << endl;
         return *this;
     }
 
     Vector& operator=(Vector&& other) noexcept {
         if (this != &other) {
-            delete[] data; 
+            delete[] data; //освобождается старая память
             
-            data = other.data;
+            data = other.data; //забираем чужую
             size = other.size;
             capacity = other.capacity;
 
-            other.data = nullptr;
+            other.data = nullptr; //очищаем источник 
             other.size = 0;
             other.capacity = 0;
         }
@@ -129,7 +129,7 @@ public:
             reallocate(new_cap);
         }
         data[size++] = value;
-    }
+    } //если места нет ёмкость удваивается, reallocate переносит элементы и освобождает старый блок
 
     // Индивидуальное задание: метод concat
     Vector concat(const Vector& other) const {

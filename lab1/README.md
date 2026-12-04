@@ -344,7 +344,7 @@ int Employee::count = 0;
 class Department {
 private:
     string name;
-    vector<Employee*> employees; // Агрегация: храним указатели, отдел НЕ владеет сотрудниками
+    vector<Employee*> employees; // Агрегация
 
 public:
     Department(const string& n) : name(n) {
@@ -353,7 +353,7 @@ public:
 
     ~Department() {
         cout << "Удалён отдел \"" << name << "\"" << endl;
-        // ВНИМАНИЕ: мы НЕ удаляем сотрудников, так как это агрегация!
+        //агрегация!
     }
 
     void addEmployee(Employee* emp) {

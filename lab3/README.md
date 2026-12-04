@@ -62,7 +62,7 @@ private:
     }
 
 public:
-    Vector() : data(nullptr), size(0), capacity(0) {}
+    Vector() : data(nullptr), size(0), capacity(0) {} //Конструктор по умолчанию
 
     Vector(size_t initial_size, int value = 0) : size(initial_size), capacity(initial_size) {
         data = new int[capacity];
@@ -71,12 +71,12 @@ public:
         }
     }
 
-    ~Vector() {
+    ~Vector() { //деструктор
         delete[] data;
         cout << "Деструктор: память освобождена." << endl;
     }
 
-    Vector(const Vector& other) : size(other.size), capacity(other.capacity) {
+    Vector(const Vector& other) : size(other.size), capacity(other.capacity) { //конструктор копирования 
         data = new int[capacity];
         for (size_t i = 0; i < size; ++i) {
             data[i] = other.data[i];

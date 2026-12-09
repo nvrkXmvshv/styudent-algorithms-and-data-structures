@@ -15,4 +15,4 @@
 | 6 | Рекурсивные алгоритмы. Простые сортировки | Выполнено |[lab6](https://github.com/nvrkXmvshv/styudent-algorithms-and-data-structures/tree/main/lab6) |
 | 7 | Быстрая сортировка, сортировка слиянием, пирамидальная сортировка | Выполнено |[lab7](https://github.com/nvrkXmvshv/styudent-algorithms-and-data-structures/tree/main/lab7) |
 | 8 | Двоичный поиск. Хеш-таблицы | Выполнено |[lab8](https://github.com/nvrkXmvshv/styudent-algorithms-and-data-structures/tree/main/lab8) |
-
+| 9 | Двоичный поиск. Хеш-таблицы | Выполнено |[lab8](https://github.com/nvrkXmvshv/styudent-algorithms-and-data-structures/tree/main/lab8) |

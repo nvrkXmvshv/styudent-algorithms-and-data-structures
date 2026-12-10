@@ -137,7 +137,8 @@ int main() {
 
 using namespace std;
 
-// 1. ПУЗЫРЬКОВАЯ СОРТИРОВКА (Bubble Sort)
+// 1. Пузырьковая сортировка. Соседние элементы меняются местами,
+//    «тяжёлые» всплывают в конец. Флаг swapped даёт досрочный выход.
 void bubbleSort(vector<int>& arr) {
     int n = arr.size();
     for (int i = 0; i < n - 1; ++i) {
@@ -152,7 +153,8 @@ void bubbleSort(vector<int>& arr) {
     }
 }
 
-// 2. СОРТИРОВКА ВСТАВКАМИ (Insertion Sort)
+// 2. Сортировка вставками. Массив делится на «отсортированную» и «неотсортированную»
+//    части. Берём элемент из второй и вставляем на место в первой, сдвигая большие.
 void insertionSort(vector<int>& arr) {
     int n = arr.size();
     for (int i = 1; i < n; ++i) {
@@ -160,84 +162,71 @@ void insertionSort(vector<int>& arr) {
         int j = i - 1;
         while (j >= 0 && arr[j] > key) {
             arr[j + 1] = arr[j];
-            j--;
+            --j;
         }
         arr[j + 1] = key;
     }
 }
 
-// 3. ОБЫЧНАЯ СОРТИРОВКА ВЫБОРОМ (Selection Sort)
+// 3. Обычная сортировка выбором. На каждом шаге ищем минимум в неотсортированной
+//    части и меняем его местами с первым элементом этой части. Неустойчивая.
 void selectionSort(vector<int>& arr) {
     int n = arr.size();
     for (int i = 0; i < n - 1; ++i) {
         int minIndex = i;
         for (int j = i + 1; j < n; ++j) {
-            if (arr[j] < arr[minIndex]) {
-                minIndex = j;
-            }
+            if (arr[j] < arr[minIndex]) minIndex = j;
         }
-        if (minIndex != i) {
-            swap(arr[i], arr[minIndex]);
-        }
+        if (minIndex != i) swap(arr[i], arr[minIndex]);
     }
 }
 
-// 4. УСТОЙЧИВАЯ СОРТИРОВКА ВЫБОРОМ (Stable Selection Sort)
+// 4. Устойчивая версия сортировки выбором. Вместо swap делаем сдвиг:
+//    элементы между i и minIndex сдвигаются вправо, минимум встаёт на позицию i.
 void stableSelectionSort(vector<int>& arr) {
     int n = arr.size();
     for (int i = 0; i < n - 1; ++i) {
         int minIndex = i;
         for (int j = i + 1; j < n; ++j) {
-            if (arr[j] < arr[minIndex]) {
-                minIndex = j;
-            }
+            if (arr[j] < arr[minIndex]) minIndex = j;
         }
         int key = arr[minIndex];
         while (minIndex > i) {
             arr[minIndex] = arr[minIndex - 1];
-            minIndex--;
+            --minIndex;
         }
         arr[i] = key;
     }
 }
 
+// Вывод массива
 void printArray(const vector<int>& arr) {
-    for (int x : arr) {
-        cout << x << " ";
-    }
-    cout << endl;
+    for (int x : arr) cout << x << ' ';
+    cout << '\n';
 }
 
 int main() {
     setlocale(LC_ALL, "ru");
 
     vector<int> original = {64, 25, 12, 22, 11, 12, 90, 5};
-
-    cout << "Исходный массив: ";
+    cout << "Исходный: ";
     printArray(original);
 
-    vector<int> arr1 = original;
-    bubbleSort(arr1);
-    cout << "\n1. Пузырьковая сортировка: ";
-    printArray(arr1);
+    vector<int> a1 = original; bubbleSort(a1);
+    cout << "1. Bubble:      "; printArray(a1);
 
-    vector<int> arr2 = original;
-    insertionSort(arr2);
-    cout << "2. Сортировка вставками:   ";
-    printArray(arr2);
+    vector<int> a2 = original; insertionSort(a2);
+    cout << "2. Insertion:   "; printArray(a2);
 
-    vector<int> arr3 = original;
-    selectionSort(arr3);
-    cout << "3. Обычная сортировка выбором: ";
-    printArray(arr3);
+    vector<int> a3 = original; selectionSort(a3);
+    cout << "3. Selection:   "; printArray(a3);
 
-    vector<int> arr4 = original;
-    stableSelectionSort(arr4);
-    cout << "4. Устойчивая сортировка выбором: ";
-    printArray(arr4);
+    vector<int> a4 = original; stableSelectionSort(a4);
+    cout << "4. Stable Sel.: "; printArray(a4);
 
     return 0;
 }
+
 ```
 Вывод:
 ```

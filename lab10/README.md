@@ -293,60 +293,72 @@ template<class Key> using BST     = SearchTree<Key, false>;
 #include <vector>
 
 namespace lab10 {
+
+// Префиксное дерево для слов из a-z; terminal = конец слова.
 class Trie {
-    // Ветви соответствуют буквам a-z, terminal отмечает конец отдельного слова.
+    // Узел: 26 ветвей + флаг terminal.
     struct Node {
-        std::array<std::unique_ptr<Node>,26> children{};
+        std::array<std::unique_ptr<Node>, 26> children{};
         bool terminal = false;
-        bool empty() const {
+        bool empty() const {                                      // Проверка отсутствия потомков.
             for (const auto& p : children) if (p) return false;
             return true;
         }
     };
-    Node root_;
-    std::size_t size_ = 0;
+
+    Node root_;              // Корень.
+    std::size_t size_ = 0;   // Счётчик слов.
+
+    // Проверка слова: ≤256 символов, только a-z. До изменения дерева.
     static void check(const std::string& word) {
         if (word.size() > 256) throw std::invalid_argument("Word exceeds 256 characters");
         for (unsigned char ch : word)
             if (ch < 'a' || ch > 'z') throw std::invalid_argument("Expected lowercase ASCII a-z");
     }
-    // Проходим по буквам; наличие пути ещё не означает наличие полного слова.
+
+    // Поиск узла по буквам; terminal проверяется снаружи.
     const Node* find(const std::string& word) const {
         const Node* p = &root_;
         for (char ch : word) {
-            p = p->children[static_cast<std::size_t>(ch-'a')].get();
+            p = p->children[static_cast<std::size_t>(ch - 'a')].get();
             if (!p) return nullptr;
         }
         return p;
     }
-    // Сначала снимаем признак конца слова, затем удаляем только ненужные ветви.
+
+    // Удаление: снимается terminal, потом подчищаются пустые ветви на обратном ходе.
     static bool erase(Node& p, const std::string& word, std::size_t i) {
         if (i == word.size()) {
             if (!p.terminal) return false;
             p.terminal = false;
             return true;
         }
-        auto& child = p.children[static_cast<std::size_t>(word[i]-'a')];
-        if (!child || !erase(*child,word,i+1)) return false;
-        if (!child->terminal && child->empty()) child.reset();
+        auto& child = p.children[static_cast<std::size_t>(word[i] - 'a')];
+        if (!child || !erase(*child, word, i+1)) return false;
+        if (!child->terminal && child->empty()) child.reset();    // Удаление ненужной ветви.
         return true;
     }
-    // Обход детей по алфавиту формирует отсортированный список слов.
+
+    // Сбор слов: обход детей по алфавиту → лексикографический порядок.
     static void collect(const Node& p, std::string& word, std::vector<std::string>& out) {
         if (p.terminal) out.push_back(word);
         for (std::size_t i = 0; i < 26; ++i) if (p.children[i]) {
-            word.push_back(static_cast<char>('a'+i));
-            collect(*p.children[i],word,out);
+            word.push_back(static_cast<char>('a' + i));
+            collect(*p.children[i], word, out);
             word.pop_back();
         }
     }
+
 public:
-    struct ImportStats { std::size_t added=0, duplicates=0, rejected=0; };
+    // Статистика импорта: добавлено / дубликаты / отвергнуто.
+    struct ImportStats { std::size_t added = 0, duplicates = 0, rejected = 0; };
+
+    // Вставка: создаются узлы по буквам, ставится terminal; дубликат → false.
     bool insert(const std::string& word) {
-        check(word); // Проверяем всю строку до изменения дерева.
+        check(word);
         Node* p = &root_;
         for (char ch : word) {
-            auto& next = p->children[static_cast<std::size_t>(ch-'a')];
+            auto& next = p->children[static_cast<std::size_t>(ch - 'a')];
             if (!next) next = std::make_unique<Node>();
             p = next.get();
         }
@@ -354,50 +366,70 @@ public:
         p->terminal = true; ++size_;
         return true;
     }
+
+    // Поиск полного слова: путь есть + terminal=true.
     bool search(const std::string& word) const {
-        check(word); const Node* p = find(word);
+        check(word);
+        const Node* p = find(word);
         return p && p->terminal;
     }
-    // Для префикса достаточно существования пути, независимо от terminal.
+
+    // Проверка префикса: достаточно существования пути.
     bool startsWith(const std::string& prefix) const {
-        check(prefix); return find(prefix) != nullptr;
+        check(prefix);
+        return find(prefix) != nullptr;
     }
+
+    // Удаление: делегируется erase, счётчик уменьшается.
     bool remove(const std::string& word) {
-        check(word); bool removed = erase(root_,word,0);
+        check(word);
+        bool removed = erase(root_, word, 0);
         if (removed) --size_;
         return removed;
     }
-    // Находим узел префикса и собираем только его поддерево.
+
+    // Слова по префиксу: находится узел префикса, собирается его поддерево.
     std::vector<std::string> wordsByPrefix(std::string prefix) const {
-        check(prefix); std::vector<std::string> result;
+        check(prefix);
+        std::vector<std::string> result;
         const Node* p = find(prefix);
-        if (p) collect(*p,prefix,result);
+        if (p) collect(*p, prefix, result);
         return result;
     }
+
+    // size() за O(1).
     std::size_t size() const { return size_; }
-    // Неверные слова учитываем отдельно; корректные слова продолжаем загружать.
+
+    // Импорт из потока: неверные слова считаются отдельно, корректные грузятся дальше.
+    // BOM в начале файла срезается.
     ImportStats importStream(std::istream& in) {
         ImportStats stats;
         std::string word;
         bool first = true;
         while (in >> word) {
-            // UTF-8 BOM допустим только в начале файла.
-            if (first && word.compare(0,3,"\xEF\xBB\xBF") == 0) word.erase(0,3);
+            if (first && word.compare(0, 3, "\xEF\xBB\xBF") == 0) word.erase(0, 3); // Срез BOM.
             first = false;
             if (word.empty()) continue;
             try {
-                if (insert(word)) ++stats.added; else ++stats.duplicates;
-            } catch (const std::invalid_argument&) { ++stats.rejected; }
+                if (insert(word)) ++stats.added;
+                else ++stats.duplicates;
+            } catch (const std::invalid_argument&) {
+                ++stats.rejected;
+            }
         }
-        if (in.bad() || (in.fail() && !in.eof())) throw std::runtime_error("Dictionary read failed");
+        if (in.bad() || (in.fail() && !in.eof()))                 // Проверка, что чтение не сломалось.
+            throw std::runtime_error("Dictionary read failed");
         return stats;
     }
+
+    // Импорт из файла: бинарный режим, проверка открытия, делегат в importStream.
     ImportStats importFile(const std::filesystem::path& path) {
-        std::ifstream in(path,std::ios::binary);
+        std::ifstream in(path, std::ios::binary);
         if (!in) throw std::runtime_error("Cannot open dictionary file");
         return importStream(in);
     }
 };
+
 } // namespace lab10
 ```
 

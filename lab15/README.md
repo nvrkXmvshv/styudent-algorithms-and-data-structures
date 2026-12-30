@@ -42,16 +42,20 @@
 #include <vector>
 
 namespace lab15 {
-// В варианте 8 регистр меняется для латинских букв ASCII.
+
+// Приведение латинской ASCII-буквы к нижнему регистру; остальные символы не меняются.
+// Вариант 8: регистр игнорируется только для латинских букв.
 inline char lowerAscii(char c) {
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
+// Префикс-функция KMP: pi[i] — длина наибольшего собственного префикса,
+// совпадающего с суффиксом pattern[0..i].
 inline std::vector<std::size_t> prefixFunction(const std::string& pattern) {
     std::vector<std::size_t> pi(pattern.size(), 0);
     for (std::size_t i = 1; i < pattern.size(); ++i) {
         std::size_t j = pi[i - 1];
-        // Переходим к следующему собственному префиксу, не проверяя всё заново.
+        // Откат к следующему собственному префиксу — без повторной проверки всего.
         while (j > 0 && lowerAscii(pattern[i]) != lowerAscii(pattern[j]))
             j = pi[j - 1];
         if (lowerAscii(pattern[i]) == lowerAscii(pattern[j])) ++j;
@@ -60,31 +64,34 @@ inline std::vector<std::size_t> prefixFunction(const std::string& pattern) {
     return pi;
 }
 
+// Поиск всех вхождений pattern в text алгоритмом KMP.
+// Регистр латинских букв игнорируется; пустой образец вхождений не даёт.
 inline std::vector<std::size_t> kmpSearch(const std::string& text,
                                           const std::string& pattern) {
     std::vector<std::size_t> positions;
-    // Как в задании, пустой образец не даёт вхождений.
+    // Как в задании: пустой образец не даёт вхождений.
     if (pattern.empty() || pattern.size() > text.size()) return positions;
     const auto pi = prefixFunction(pattern);
     std::size_t j = 0;
     for (std::size_t i = 0; i < text.size(); ++i) {
         while (j > 0 && lowerAscii(text[i]) != lowerAscii(pattern[j]))
-            j = pi[j - 1];
-        if (lowerAscii(text[i]) == lowerAscii(pattern[j])) ++j;
-        if (j == pattern.size()) {
+            j = pi[j - 1];                                           // Откат по префикс-функции.
+        if (lowerAscii(text[i]) == lowerAscii(pattern[j])) ++j;      // Символ совпал — продвигаемся.
+        if (j == pattern.size()) {                                   // Полное вхождение.
             positions.push_back(i + 1 - pattern.size());
-            // Сохраняем совпавший суффикс, чтобы находить перекрывающиеся вхождения.
+            // Сохраняем совпавший суффикс — так находятся перекрывающиеся вхождения.
             j = pi[j - 1];
         }
     }
     return positions;
 }
 
+// Количество уникальных значений: хеш-множество хранит каждое значение один раз.
 inline std::size_t countUnique(const std::vector<int>& values) {
-    // Хеш-множество хранит каждое значение только один раз.
     const std::unordered_set<int> unique(values.begin(), values.end());
     return unique.size();
 }
+
 } // namespace lab15
 ```
 

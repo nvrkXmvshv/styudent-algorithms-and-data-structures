@@ -43,10 +43,18 @@
 #include <vector>
 
 namespace lab14 {
+
+// Таблица ДП: строки — состояния по предметам/префиксам, столбцы — по вместимости/второму префиксу.
 using Table = std::vector<std::vector<int>>;
+
+// Предмет рюкзака: вес и ценность.
 struct Item { int weight, value; };
+
+// Результат рюкзака: лучшая ценность, индексы выбранных предметов, таблица ДП.
 struct KnapsackResult { int value; std::vector<int> selected; Table dp; };
 
+// Задача о рюкзаке 0/1: каждый предмет берётся не более одного раза.
+// N ≤ 100, W ≤ 1000; вес в [1, 10^6], ценность в [0, 10^6].
 inline KnapsackResult knapsack(const std::vector<Item>& items, int capacity) {
     if (items.size() > 100 || capacity < 0 || capacity > 1000)
         throw std::invalid_argument("Expected N<=100 and 0<=W<=1000");
@@ -54,16 +62,17 @@ inline KnapsackResult knapsack(const std::vector<Item>& items, int capacity) {
         if (item.weight <= 0 || item.weight > 1000000 || item.value < 0 || item.value > 1000000)
             throw std::invalid_argument("Expected 1<=weight<=1000000, 0<=value<=1000000");
     int n = static_cast<int>(items.size());
-    // Значение -1 отмечает невычисленное состояние; допустимые стоимости неотрицательны.
+    // -1 отмечает невычисленное состояние; допустимые стоимости неотрицательны.
     Table memo(n + 1, std::vector<int>(capacity + 1, -1));
     // Состояние: первые i предметов и доступная вместимость w.
-    std::function<int(int,int)> solve = [&](int i, int w) -> int {
+    std::function<int(int, int)> solve = [&](int i, int w) -> int {
         int& answer = memo[i][w];
-        // Повторный запрос состояния возвращает готовое значение без новой рекурсии.
+        // Повторный запрос возвращает готовое значение без новой рекурсии.
         if (answer != -1) return answer;
         if (i == 0 || w == 0) return answer = 0;
-        // Сначала пропускаем предмет; затем сравниваем с вариантом взять его один раз.
+        // Вариант «не брать» — пропускаем предмет.
         answer = solve(i - 1, w);
+        // Вариант «взять» — сравниваем, если предмет помещается.
         const auto item = items[i - 1];
         if (item.weight <= w)
             answer = std::max(answer, solve(i - 1, w - item.weight) + item.value);
@@ -71,14 +80,15 @@ inline KnapsackResult knapsack(const std::vector<Item>& items, int capacity) {
     };
     int best = solve(n, capacity), w = capacity;
     std::vector<int> selected;
+    // Восстановление: идём от последнего предмета к первому.
+    // При равенстве выбираем решение без текущего предмета.
     for (int i = n; i > 0; --i) {
-        // При равенстве выбираем решение без текущего предмета.
         if (solve(i, w) != solve(i - 1, w)) {
             selected.push_back(i - 1);
             w -= items[i - 1].weight;
         }
     }
-    // При восстановлении индексы получены от последнего предмета к первому.
+    // Индексы получены в обратном порядке — разворачиваем.
     std::reverse(selected.begin(), selected.end());
     // Дозаполняем мемоизацию тем же рекурсивным методом для печати таблицы.
     for (int i = 0; i <= n; ++i)
@@ -86,9 +96,12 @@ inline KnapsackResult knapsack(const std::vector<Item>& items, int capacity) {
     return {best, selected, memo};
 }
 
+// Результат LCS: сама подпоследовательность и таблица ДП.
 template<class T> struct LcsResult { std::vector<T> sequence; Table dp; };
-template<class T>
+
 // Один шаблон вычисляет LCS как для символов, так и для целых чисел.
+// Длины последовательностей ≤ 100.
+template<class T>
 LcsResult<T> lcs(const std::vector<T>& x, const std::vector<T>& y) {
     if (x.size() > 100 || y.size() > 100)
         throw std::invalid_argument("Sequence length must be <=100");
@@ -102,16 +115,17 @@ LcsResult<T> lcs(const std::vector<T>& x, const std::vector<T>& y) {
                          : std::max(dp[i - 1][j], dp[i][j - 1]);
     std::vector<T> sequence;
     int i = m, j = n;
-    // Идём по таблице назад; при равенстве двух вариантов выбираем движение влево.
+    // Обратный проход по таблице; при равенстве двух вариантов идём влево.
     while (i > 0 && j > 0) {
-        if (x[i - 1] == y[j - 1]) {
+        if (x[i - 1] == y[j - 1]) {                                  // Символ вошёл в LCS.
             sequence.push_back(x[i - 1]); --i; --j;
-        } else if (dp[i - 1][j] > dp[i][j - 1]) --i;
-        else --j;
+        } else if (dp[i - 1][j] > dp[i][j - 1]) --i;                 // Лучше сверху.
+        else --j;                                                    // Лучше слева.
     }
     std::reverse(sequence.begin(), sequence.end());
     return {sequence, dp};
 }
+
 } // namespace lab14
 ```
 

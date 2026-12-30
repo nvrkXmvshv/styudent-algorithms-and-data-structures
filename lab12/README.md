@@ -46,279 +46,166 @@
 #include <vector>
 
 namespace lab12 {
+
+// Вес дуги — целое; допускаются отрицательные значения (для Флойда).
 using Weight = long long;
+
 // INF существенно больше любого допустимого конечного расстояния.
 constexpr Weight INF = 4000000000000000000LL;
+
+// Дуга: куда ведёт и с каким весом.
 struct Edge { int to; Weight weight; };
+
+// Ориентированный граф на списках смежности; параллельные дуги допустимы.
 class Graph {
-    std::vector<std::vector<Edge>> adj_;
+    std::vector<std::vector<Edge>> adj_;                             // Списки смежности по вершинам.
+
+    // Проверка допустимого размера графа.
     static int checked(int n) {
         if (n < 0 || n > 500) throw std::invalid_argument("V must be in [0,500]");
         return n;
     }
+
 public:
+    // Конструктор: пустой граф на n вершинах.
     explicit Graph(int n) : adj_(checked(n)) {}
+
+    // Количество вершин.
     int size() const { return static_cast<int>(adj_.size()); }
+
+    // Проверка, что вершина в диапазоне [0, V).
     void check(int v) const {
         if (v < 0 || v >= size()) throw std::out_of_range("Vertex outside [0,V)");
     }
+
+    // Добавление дуги u→v; |w| ≤ 10^9. Обратная дуга не создаётся, параллельные допустимы.
     void addEdge(int u, int v, Weight w) {
         check(u); check(v);
         if (w < -1000000000LL || w > 1000000000LL)
             throw std::invalid_argument("Absolute weight must be <= 10^9");
-        adj_[u].push_back({v,w}); // Дуга только u -> v; параллельные дуги допустимы.
+        adj_[u].push_back({v, w});                                   // Дуга только u -> v.
     }
+
+    // Доступ к списку исходящих дуг вершины.
     const std::vector<Edge>& edges(int u) const { check(u); return adj_[u]; }
+
+    // Общее число дуг в графе.
     int edgeCount() const {
-        int count=0;
-        for (const auto& row:adj_) count+=static_cast<int>(row.size());
+        int count = 0;
+        for (const auto& row : adj_) count += static_cast<int>(row.size());
         return count;
     }
 };
-// Для каждой вершины храним расстояние и предка кратчайшего пути.
+
+// Результат Дейкстры: старт, расстояния и предки для восстановления пути.
 struct DijkstraResult {
     int start;
     std::vector<Weight> dist;
     std::vector<int> parent;
-    // Недостижимая вершина не имеет пути; предков читаем в обратном порядке.
+
+    // Восстановление пути к target: пустой вектор, если недостижимо.
     std::vector<int> path(int target) const {
-        if (target<0 || target>=static_cast<int>(dist.size()))
+        if (target < 0 || target >= static_cast<int>(dist.size()))
             throw std::out_of_range("Invalid target");
-        if (dist[target]==INF) return {};
+        if (dist[target] == INF) return {};                          // Недостижимо — пути нет.
         std::vector<int> p;
-        for (int v=target; v!=-1; v=parent[v]) p.push_back(v);
-        std::reverse(p.begin(),p.end());
+        for (int v = target; v != -1; v = parent[v]) p.push_back(v);
+        std::reverse(p.begin(), p.end());
         return p;
     }
 };
-// Минимальная очередь хранит кандидатов (расстояние, вершина).
+
+// Дейкстра с бинарной кучей: кандидаты (расстояние, вершина).
 inline DijkstraResult dijkstra(const Graph& g, int start) {
     g.check(start);
     // Проверяется весь граф, включая недостижимые из start дуги.
-    for (int u=0; u<g.size(); ++u) for (auto e:g.edges(u))
-        if (e.weight<0) throw std::invalid_argument("Dijkstra requires nonnegative weights");
-    DijkstraResult r{start,std::vector<Weight>(g.size(),INF),std::vector<int>(g.size(),-1)};
-    using Item=std::pair<Weight,int>;
-    std::priority_queue<Item,std::vector<Item>,std::greater<Item>> q;
-    r.dist[start]=0; q.push({0,start});
+    for (int u = 0; u < g.size(); ++u) for (auto e : g.edges(u))
+        if (e.weight < 0) throw std::invalid_argument("Dijkstra requires nonnegative weights");
+    DijkstraResult r{start, std::vector<Weight>(g.size(), INF), std::vector<int>(g.size(), -1)};
+    using Item = std::pair<Weight, int>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> q;
+    r.dist[start] = 0; q.push({0, start});
     while (!q.empty()) {
-        auto [d,u]=q.top(); q.pop();
-        if (d!=r.dist[u]) continue; // Пропуск устаревших записей очереди.
-        for (auto e:g.edges(u)) if (d+e.weight<r.dist[e.to]) {
-            r.dist[e.to]=d+e.weight; r.parent[e.to]=u;
-            q.push({r.dist[e.to],e.to});
+        auto [d, u] = q.top(); q.pop();
+        if (d != r.dist[u]) continue;                                // Пропуск устаревших записей.
+        for (auto e : g.edges(u)) if (d + e.weight < r.dist[e.to]) { // Релаксация.
+            r.dist[e.to] = d + e.weight; r.parent[e.to] = u;
+            q.push({r.dist[e.to], e.to});
         }
     }
     return r;
 }
-// next восстанавливает путь, bad отмечает влияние отрицательного цикла.
+
+// Результат Флойда: расстояния, next для восстановления, флаг bad и общий флаг цикла.
 struct FloydResult {
     std::vector<std::vector<Weight>> dist;
     std::vector<std::vector<int>> next;
-    std::vector<std::vector<bool>> bad;
-    bool hasNegativeCycle=false;
+    std::vector<std::vector<bool>> bad;                              // Пара затронута отрицательным циклом.
+    bool hasNegativeCycle = false;
+
+    // Восстановление пути по next; ошибка, если пара затронута отрицательным циклом.
     std::vector<int> path(int u, int v) const {
-        int n=static_cast<int>(dist.size());
-        if (u<0 || v<0 || u>=n || v>=n) throw std::out_of_range("Invalid path endpoints");
+        int n = static_cast<int>(dist.size());
+        if (u < 0 || v < 0 || u >= n || v >= n) throw std::out_of_range("Invalid path endpoints");
         if (bad[u][v]) throw std::domain_error("Path affected by a negative cycle");
-        if (dist[u][v]==INF) return {};
+        if (dist[u][v] == INF) return {};                            // Путь не существует.
         std::vector<int> p{u};
-        while (u!=v) { u=next[u][v]; p.push_back(u); }
+        while (u != v) { u = next[u][v]; p.push_back(u); }
         return p;
     }
+
+    // Исходящий эксцентриситет вершины; ошибка, если затронута отрицательным циклом.
     Weight eccentricity(int u) const {
-        if (u<0 || u>=static_cast<int>(dist.size())) throw std::out_of_range("Invalid vertex");
-        // Исходящий эксцентриситет; при неопределённых расстояниях не определён.
-        if (std::find(bad[u].begin(),bad[u].end(),true)!=bad[u].end())
+        if (u < 0 || u >= static_cast<int>(dist.size())) throw std::out_of_range("Invalid vertex");
+        if (std::find(bad[u].begin(), bad[u].end(), true) != bad[u].end())
             throw std::domain_error("Eccentricity affected by a negative cycle");
-        return *std::max_element(dist[u].begin(),dist[u].end());
+        return *std::max_element(dist[u].begin(), dist[u].end());
     }
 };
-// На шаге k разрешаем использовать вершины 0..k как промежуточные.
+
+// Флойд–Уоршелл: на шаге k разрешаются промежуточные вершины 0..k.
 inline FloydResult floydWarshall(const Graph& g) {
-    int n=g.size();
-    FloydResult r{std::vector<std::vector<Weight>>(n,std::vector<Weight>(n,INF)),
-                  std::vector<std::vector<int>>(n,std::vector<int>(n,-1)),
-                  std::vector<std::vector<bool>>(n,std::vector<bool>(n,false)),false};
-    // На диагонали ноль; для параллельных дуг выбираем наименьший вес.
-    for (int u=0; u<n; ++u) {
-        r.dist[u][u]=0; r.next[u][u]=u;
-        for (auto e:g.edges(u)) if (e.weight<r.dist[u][e.to]) {
-            r.dist[u][e.to]=e.weight; r.next[u][e.to]=e.to;
+    int n = g.size();
+    FloydResult r{std::vector<std::vector<Weight>>(n, std::vector<Weight>(n, INF)),
+                  std::vector<std::vector<int>>(n, std::vector<int>(n, -1)),
+                  std::vector<std::vector<bool>>(n, std::vector<bool>(n, false)), false};
+    // Диагональ — 0; для параллельных дуг берётся минимальный вес.
+    for (int u = 0; u < n; ++u) {
+        r.dist[u][u] = 0; r.next[u][u] = u;
+        for (auto e : g.edges(u)) if (e.weight < r.dist[u][e.to]) {
+            r.dist[u][e.to] = e.weight; r.next[u][e.to] = e.to;
         }
     }
-    for (int k=0; k<n; ++k) for (int u=0; u<n; ++u) {
-        if (r.dist[u][k]==INF) continue;
-        for (int v=0; v<n; ++v) if (r.dist[k][v]!=INF) {
+    // Тройной цикл: k — допустимые промежуточные, u и v — концы пути.
+    for (int k = 0; k < n; ++k) for (int u = 0; u < n; ++u) {
+        if (r.dist[u][k] == INF) continue;                           // Нет пути до k.
+        for (int v = 0; v < n; ++v) if (r.dist[k][v] != INF) {
             // Сатурация защищает от роста модуля при отрицательных циклах.
-            Weight candidate=std::max(-INF,r.dist[u][k]+r.dist[k][v]);
-            if (candidate<r.dist[u][v]) {
-                r.dist[u][v]=candidate; r.next[u][v]=r.next[u][k];
+            Weight candidate = std::max(-INF, r.dist[u][k] + r.dist[k][v]);
+            if (candidate < r.dist[u][v]) {
+                r.dist[u][v] = candidate; r.next[u][v] = r.next[u][k];
             }
         }
     }
     // Отрицательный цикл влияет на пару u,v, если он достижим из u и ведёт в v.
-    for (int k=0; k<n; ++k) if (r.dist[k][k]<0) {
-        r.hasNegativeCycle=true;
-        for (int u=0; u<n; ++u) for (int v=0; v<n; ++v)
-            if (r.dist[u][k]!=INF && r.dist[k][v]!=INF) r.bad[u][v]=true;
+    for (int k = 0; k < n; ++k) if (r.dist[k][k] < 0) {
+        r.hasNegativeCycle = true;
+        for (int u = 0; u < n; ++u) for (int v = 0; v < n; ++v)
+            if (r.dist[u][k] != INF && r.dist[k][v] != INF) r.bad[u][v] = true;
     }
     return r;
 }
-// Полный ориентированный граф без петель: E=V(V-1), плотность 100%.
+
+// Полный ориентированный граф без петель: E = V(V-1), плотность 100%.
 // mt19937 и остаток от деления дают воспроизводимость между библиотеками.
 inline Graph denseGraph(int n, unsigned seed) {
     Graph g(n); std::mt19937 rng(seed);
-    for (int u=0; u<n; ++u) for (int v=0; v<n; ++v)
-        if (u!=v) g.addEdge(u,v,1+rng()%100);
+    for (int u = 0; u < n; ++u) for (int v = 0; v < n; ++v)
+        if (u != v) g.addEdge(u, v, 1 + rng() % 100);                // Вес в [1,100].
     return g;
 }
+
 } // namespace lab12
-```
-
-### main.cpp
-
-```cpp
-#include "graph.hpp"
-#include <chrono>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
-#include <string>
-void runTests();
-using namespace lab12;
-namespace {
-std::string value(Weight w) { return w==INF ? "INF" : std::to_string(w); }
-void showPath(const std::vector<int>& path) {
-    if (path.empty()) std::cout << "unreachable";
-    for (std::size_t i=0; i<path.size(); ++i) std::cout << (i ? "->" : "") << path[i];
-    std::cout << '\n';
-}
-// Печатаем все расстояния Флойда, эксцентриситеты и сравнение с Дейкстрой.
-void report(const Graph& g, int start) {
-    auto f=floydWarshall(g);
-    std::cout << "V=" << g.size() << " E=" << g.edgeCount() << " start=" << start << '\n';
-    std::cout << "FLOYD MATRIX (INF=unreachable; -INF=negative cycle)\n";
-    const auto cell = [&](int u, int v) {
-        return f.bad[u][v] ? std::string("-INF") : value(f.dist[u][v]);
-    };
-    int width = 6;
-    for (int u=0; u<g.size(); ++u)
-        for (int v=0; v<g.size(); ++v)
-            width = std::max(width, static_cast<int>(cell(u,v).size())+1);
-    for (int u=0; u<g.size(); ++u) {
-        for (int v=0; v<g.size(); ++v)
-            std::cout << std::setw(width) << cell(u,v);
-        std::cout << '\n';
-    }
-    std::cout << "Negative cycle: " << std::boolalpha << f.hasNegativeCycle << '\n';
-    std::cout << "OUTGOING ECCENTRICITIES\n";
-    for (int u=0; u<g.size(); ++u) {
-        std::cout << u << ": ";
-        try { std::cout << value(f.eccentricity(u)); }
-        catch (const std::domain_error&) { std::cout << "undefined"; }
-        std::cout << '\n';
-    }
-    if (!g.size()) return;
-    std::cout << "Floyd paths from " << start << '\n';
-    for (int v=0; v<g.size(); ++v) {
-        std::cout << v << ": ";
-        if (f.bad[start][v]) std::cout << "undefined\n";
-        else showPath(f.path(start,v));
-    }
-    try {
-        auto d=dijkstra(g,start);
-        bool same=d.dist==f.dist[start];
-        std::cout << "DIJKSTRA distance/path\n";
-        for (int v=0; v<g.size(); ++v) {
-            std::cout << v << ": " << value(d.dist[v]) << " | "; showPath(d.path(v));
-        }
-        std::cout << "Dijkstra vs Floyd: " << (same ? "MATCH" : "MISMATCH") << '\n';
-        if (!same) throw std::runtime_error("Distance mismatch");
-    } catch (const std::invalid_argument& e) { std::cout << e.what() << '\n'; }
-}
-volatile Weight checksum=0; // Результат каждого замера используется.
-// Время одного запуска усредняем внутри серии, затем берём медиану семи серий.
-template<class F> double timing(int repeats, F action) {
-    action(); // Прогрев вне измеряемого интервала.
-    std::vector<double> samples;
-    for (int batch=0; batch<7; ++batch) {
-        auto begin=std::chrono::steady_clock::now();
-        for (int i=0; i<repeats; ++i) action();
-        auto end=std::chrono::steady_clock::now();
-        samples.push_back(std::chrono::duration<double,std::micro>(end-begin).count()/repeats);
-    }
-    std::sort(samples.begin(),samples.end());
-    return samples[3];
-}
-// Сверяем ответы до замеров; построение графа не входит во время алгоритмов.
-void benchmark() {
-    std::cout << "BENCHMARK: median of 7 batches; microseconds per call\n"
-              << "V E start repeats_D repeats_F Dijkstra_us Floyd_us\n" << std::fixed << std::setprecision(3);
-    for (int n:{10,20,50,100}) {
-        auto g=denseGraph(n,1208+n);
-        std::mt19937 rng(812+n); int start=static_cast<int>(rng()%n);
-        auto f=floydWarshall(g);
-        for (int s=0; s<n; ++s) if (dijkstra(g,s).dist!=f.dist[s])
-            throw std::runtime_error("Benchmark correctness check failed");
-        int rd=500, rf=(n<=20 ? 100 : 10);
-        double td=timing(rd,[&]{ auto r=dijkstra(g,start); checksum+=r.dist[(start+1)%n]; });
-        double tf=timing(rf,[&]{ auto r=floydWarshall(g); checksum+=r.dist[start][(start+1)%n]; });
-        std::cout << n << ' ' << g.edgeCount() << ' ' << start << ' ' << rd << ' ' << rf
-                  << ' ' << td << ' ' << tf << '\n';
-    }
-}
-// Построчный ввод отклоняет недостающие значения и лишние поля.
-template<class... T> void read(T&... values) {
-    std::string line;
-    if (!std::getline(std::cin,line)) throw std::invalid_argument("Unexpected end of input");
-    std::istringstream in(line);
-    if (!(in >> ... >> values)) throw std::invalid_argument("Invalid input row");
-    in >> std::ws;
-    if (!in.eof()) throw std::invalid_argument("Extra input fields");
-}
-// Пустой граф не требует начальной вершины; лишние строки считаются ошибкой.
-void interactive() {
-    int n,m; read(n,m); Graph g(n);
-    if (m<0 || m>n*n) throw std::invalid_argument("E must be in [0,V*V]");
-    for (int i=0; i<m; ++i) { int u,v; Weight w; read(u,v,w); g.addEdge(u,v,w); }
-    int start=0;
-    if (n) { read(start); g.check(start); }
-    std::string tail;
-    while (std::getline(std::cin,tail))
-        if (tail.find_first_not_of(" \t\r")!=std::string::npos)
-            throw std::invalid_argument("Extra input rows");
-    report(g,start);
-}
-// Отдельные примеры показывают отрицательную дугу и отрицательный цикл.
-void demo() {
-    std::cout << "DENSE DIRECTED DEMO (seed=1208)\n";
-    auto g=denseGraph(6,1208); report(g,0);
-    std::cout << "\nCOMMON TASK: 20 VERTICES, RANDOM START (seeds=1228,812)\n";
-    auto x=denseGraph(20,1228); std::mt19937 rng(812);
-    int start=static_cast<int>(rng()%20); auto d=dijkstra(x,start); auto f=floydWarshall(x);
-    std::cout << "V=20 E=" << x.edgeCount() << " start=" << start << "\ntarget Dijkstra Floyd\n";
-    for (int v=0; v<20; ++v) std::cout << v << ' ' << d.dist[v] << ' ' << f.dist[start][v] << '\n';
-    if (d.dist!=f.dist[start]) throw std::runtime_error("Comparison failed");
-    std::cout << "20/20 MATCH\n\nNEGATIVE EDGE, NO NEGATIVE CYCLE\n";
-    Graph negative(4); negative.addEdge(0,1,4); negative.addEdge(1,2,-2);
-    negative.addEdge(0,2,7); negative.addEdge(2,3,3); report(negative,0);
-    std::cout << "\nNEGATIVE CYCLE\n";
-    negative.addEdge(2,1,1); report(negative,0);
-}
-}
-int main(int argc, char** argv) {
-    try {
-        std::string mode=argc==1 ? "--demo" : argv[1];
-        if (argc>2) { std::cerr << "Usage: lab12 [--demo|--test|--benchmark|--interactive]\n"; return 2; }
-        if (mode=="--interactive") interactive();
-        else if (mode=="--test") runTests();
-        else if (mode=="--benchmark") benchmark();
-        else if (mode=="--demo") { runTests(); demo(); benchmark(); }
-        else { std::cerr << "Unknown mode\n"; return 2; }
-        return 0;
-    } catch (const std::exception& e) { std::cerr << "Error: " << e.what() << '\n'; return 1; }
-}
 ```
 
 ### tests.cpp

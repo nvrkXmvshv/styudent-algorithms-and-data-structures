@@ -44,66 +44,96 @@
 #include <utility>
 
 namespace lab16 {
+
+// Проверка текста: не пустой и не состоит из одних пробельных символов.
 inline void checkText(const std::string& text) {
     if (text.empty() || text.find_first_not_of(" \t\r\n") == std::string::npos)
         throw std::invalid_argument("Text must not be empty");
 }
 
+// Абстрактный базовый класс: бренд, модель, цена.
 class Device {
 protected:
     std::string brand, model;
     double price;
+
 public:
+    // Конструктор: текст проверяется, цена — конечная и неотрицательная.
     Device(std::string b, std::string m, double p)
         : brand(std::move(b)), model(std::move(m)), price(p) {
         checkText(brand); checkText(model);
         if (!std::isfinite(price) || price < 0)
             throw std::invalid_argument("Price must be finite and nonnegative");
     }
-    // Удаление наследника через указатель Device должно вызвать его деструктор.
+
+    // Виртуальный деструктор: удаление наследника через указатель Device вызовет его деструктор.
     virtual ~Device() = default;
+
+    // Тип устройства — определяется в наследниках.
     virtual const char* getType() const = 0;
+
+    // Детали устройства — определяются в наследниках.
     virtual void printDetails(std::ostream& out) const = 0;
+
+    // Общая печать: тип, бренд, модель, цена + детали из наследника.
+    // Конкретная реализация printDetails выбирается во время выполнения.
     void printInfo(std::ostream& out) const {
         out << getType() << ": " << brand << ' ' << model << ", price=" << price << '\n';
-        // Конкретная реализация выбирается во время выполнения.
         printDetails(out);
     }
 };
 
+// Ноутбук: дополнительно хранит ОС.
 class Laptop final : public Device {
     std::string os = "not installed";
+
 public:
-    using Device::Device;
+    using Device::Device;                                            // Наследуем конструктор базового класса.
+
     const char* getType() const override { return "Laptop"; }
+
+    // Установка ОС: текст проверяется.
     void installOS(const std::string& name) { checkText(name); os = name; }
+
     void printDetails(std::ostream& out) const override { out << "OS: " << os << '\n'; }
 };
 
+// Смартфон: дополнительно хранит номер последнего вызова.
 class Smartphone final : public Device {
     std::string lastCall = "none";
+
 public:
     using Device::Device;
+
     const char* getType() const override { return "Smartphone"; }
+
+    // Совершение звонка: номер — необязательный '+' и от 3 до 15 цифр.
     void makeCall(const std::string& number) {
-        // Разрешаем необязательный '+' и от 3 до 15 цифр номера.
         const std::size_t start = !number.empty() && number[0] == '+' ? 1 : 0;
-        if (number.size() < start+3 || number.size() > start+15 ||
+        if (number.size() < start + 3 || number.size() > start + 15 ||
             number.find_first_not_of("0123456789", start) != std::string::npos)
             throw std::invalid_argument("Invalid phone number");
         lastCall = number;
     }
+
     void printDetails(std::ostream& out) const override { out << "Last call: " << lastCall << '\n'; }
 };
 
+// Планшет: дополнительно хранит заметку от стилуса.
 class Tablet final : public Device {
     std::string note = "empty";
+
 public:
     using Device::Device;
+
     const char* getType() const override { return "Tablet"; }
+
+    // Запись стилусом: текст проверяется.
     void stylusWrite(const std::string& text) { checkText(text); note = text; }
+
     void printDetails(std::ostream& out) const override { out << "Stylus note: " << note << '\n'; }
 };
+
 } // namespace lab16
 ```
 
